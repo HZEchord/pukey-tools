@@ -385,3 +385,11 @@ re_levels.py → data/levels.json、re_trick_table.py → data/trick_tables.txt�
   矛盾未解；可能是記憶體中的關卡資料與 extracted 的檔案不同（遊戲更新過？）。需在對決中讀 DA_GameLevel_05 的 Rounds 與 FamSkillItems 實際內容。
 - 對決中再查（第 48 回合，旗標 0）：Select helper 確實是 GameLevelDatas[GetFamTableGameLevel()-1]，順序 01～05 無誤，沒有差一的問題。
   但關卡資產在我的物件列舉中找不到（列舉不完整：索引 5 萬多、計數只有 3.9 萬），無法直接讀記憶體中的表。改用實測：本場若出現表 2 以外的把戲（表 2＝1、3、8、19、9、7），則靜態讀法有誤。
+
+## Rust 重寫（rust/，2026-12-13 開始）
+- 環境：既有的 rustup（C:\Users\wesle\.cargo，stable-x86_64-pc-windows-msvc）＋ VS Build Tools 2022，沒有另外安裝東西。
+- 建置：`cargo build --release`（在 rust\），輸出 rust\target\release\PukeyOverlay.exe。
+- 階段 1 完成：advisor.rs（scripts/advisor.py 的移植，去掉已確認是死碼的 SMART_FAM）。
+  驗證：`py -3 -X utf8 scripts/rs_compare.py 6000 7` 把隨機局面餵給兩版逐字比對，9000 個局面 0 個不一致。
+  注意 Python 3.12+ 的 sum() 對浮點數用補償加總，Rust 端用 psum() 仿照，否則平均值顯示會差 0.1。
+- 待做：mem（讀程序記憶體）→ ue（FName／物件表／反射）→ board（狀態快照）→ 視窗 → 靜音、對局記錄、設定。每階段都要與 Python 版對同一畫面比對。
