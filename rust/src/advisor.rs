@@ -43,7 +43,7 @@ pub fn fam_rule(id: i32) -> (&'static str, &'static str) {
     }
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Card {
     pub id: i32,
     pub rank: i32,

@@ -393,3 +393,7 @@ re_levels.py → data/levels.json、re_trick_table.py → data/trick_tables.txt�
   驗證：`py -3 -X utf8 scripts/rs_compare.py 6000 7` 把隨機局面餵給兩版逐字比對，9000 個局面 0 個不一致。
   注意 Python 3.12+ 的 sum() 對浮點數用補償加總，Rust 端用 psum() 仿照，否則平均值顯示會差 0.1。
 - 待做：mem（讀程序記憶體）→ ue（FName／物件表／反射）→ board（狀態快照）→ 視窗 → 靜音、對局記錄、設定。每階段都要與 Python 版對同一畫面比對。
+- Rust 版完成（2026-12-13）：mem／ue／board／view／ui／audio／duellog 全部移植。實測（對決中）：連線 0.5～0.8 秒（Python 28 秒）、
+  每次快照約 50 微秒、物件重掃 0.04 秒、exe 365 KB、記憶體 18 MB；狀態行與 Python 逐字相同；背景靜音實測音量降為 0；對局記錄沿用 format 2。
+  未驗證：遊戲關閉再開的自動重連、鐘的提示、提案中把戲、其他電腦／其他 DPI。
+- 專案整理：舊 Python 小視窗移到 legacy/；根目錄 PukeyOverlay.exe 是現役入口（build.ps1 重新建置並更新分享包）；分析腳本留在 scripts/。

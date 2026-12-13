@@ -6,8 +6,9 @@ list.err
 # personal save backups
 save_backups/
 # build output and downloaded tools
-build/
-dist/
+legacy/build/
+legacy/dist/
+/PukeyOverlay.exe
 tools/
 __pycache__/
 *.pyc
