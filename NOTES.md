@@ -11,7 +11,7 @@
 | `scripts/dump_text.py` | 把文字資產轉成 TSV |
 | `list.txt` | 資料包完整檔案清單 |
 
-存檔備份：`C:\Users\wesle\AppData\Local\Temp\claude\s\143596182952\scratchpad\save_backup_075950`
+存檔備份：`（暫存資料夾，已不存在）`
 
 ## 基本規則（出自遊戲內的「說明」文字）
 - **俄羅斯輪盤拚酒**：桌上有 3 個酒杯，內容物看不到。雙方輪流選一杯喝，酒的濃度會加到自己的「醉意值」上。
