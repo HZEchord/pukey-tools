@@ -28,6 +28,9 @@ BELL_FAIL = [0.5, 0.3, 0.1, 0.0]
 TWOHAND_HALF = [0.0, 0.10, 0.25, 0.50]
 COOL_OFF = [(-8, -3), (-8, -2), (-8, -1), (-10, -1)]
 WATER, SPIRITUS = -3, 9
+# Drinking a special drink also gives its special card at the next draw (GA_MainGameState_DrawCard:
+# one basic card per glass you drank + the drink's AdditionalSpecialSkill). Logs: 62 of 66 matched.
+DRINK_CARD = {50: 8, 60: 5, 70: 9, 80: 6, 90: 4, 100: 10, 110: 7}
 
 WIN, LOSE = 1000.0, -1000.0
 
@@ -172,7 +175,7 @@ def _outcomes(terminal, card, g, delta=0):
     if terminal is None or terminal == 9:
         for i in range(n):
             if terminal == 9:
-                res.append([(pr, 0, f + me[i], f"喝杯{i + 1}（醉意推給法姆）") for pr, f in _fam_picks(g, (i,))])
+                res.append([(pr, 0, f + me[i], f"喝杯{i + 1}（醉意推給法姆，手牌會清空）") for pr, f in _fam_picks(g, (i,))])
             else:
                 res.append([(pr, me[i], f, f"喝杯{i + 1}") for pr, f in _fam_picks(g, (i,))])
     elif terminal == 2 and n >= 2:
@@ -308,6 +311,8 @@ def suggest(glass_values, hand, player, fam, top=3, rules=(), opened=False, base
                     pl["steady"] += prob * steady
                     pl["detail"] += [(prob * pr, pg, sign * fg) for pr, pg, fg, _ in outs]
                     pl["branches"].append(f"{seen_res} → {' → '.join(tail)}")
+                    # structured copy for the simulator: (chance of this coin result, follow-up steps, outcomes)
+                    pl.setdefault("branch_detail", []).append((prob, tail, [(pr, pg, sign * fg) for pr, pg, fg, _ in outs]))
     # best expected value; on ties prefer spending fewer cards
     # best expected value; ties: fewer cards, then less alcohol for yourself
     plans = sorted(plans.values(), key=lambda d: (-d["score"], d["cards"],

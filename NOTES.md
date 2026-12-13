@@ -300,3 +300,88 @@ overlay：剛提案、尚未接受的把戲也先套用（以 LastSuggested 在�
   report 含：檔案／對決／回合數、烈酒杯數對照設定(45/45/5/5)、三杯組合、法姆選杯與位置、鐘、天堂地獄結果、把戲生效次數。
   已知限制：舊 watch.log 的行沒有「生效」欄位，雙倍／三倍回合會混進「無把戲發牌」；烈酒判定以 5 為烈、1/水/9 為淡（依 DrinkTransformRules 推測）。
 - log_stats.py 改為兩欄（全部／僅新格式，以檔頭 '--- start … format N ---' 判定新格式）；發牌統計用祝福前的基礎值。
+
+## 起手牌組與打法搜尋（scripts/strategy.py，2026-12-13，data/strategy_mine.txt）
+每種起手 150 場、你上限 44、法姆上限 160、你目前的卡片等級；簡化同 sim.py（發牌取自記錄、抽牌與把戲為自訂模型），數字只適合互相比較。
+- 建議程式是逐回合貪心，不會留牌。加了「攻擊牌留到能灌倒才用」的打法後勝率大幅提高：
+  祝福×2＋嘔吐之吻＋醒酒 45% → 87%（留到 ≥50% 灌倒）→ 100%（留到確定灌倒）；祝福×2＋鐘＋嘔吐之吻 59 → 87 → 97%；
+  祝福×2＋鐘 49 → 85 → 51%（鐘 Lv1 只有 50%，等「確定」反而等不到）；祝福×3＋鐘 68 → 85%，平均 17.6 回合結束。
+- 沒有特殊牌 38%；單看卡片，醒酒最能提高勝率（60%），嘔吐之吻被貪心用掉時最差（45%）。
+- overlay 新增「留牌：」一行（首選用了攻擊牌但灌倒機率 < 50% 時，顯示不用攻擊牌的最佳打法）；嘔吐之吻的步驟文字加註「手牌會清空」。（尚未重新打包）
+
+## 發牌／抽牌／把戲機率（反組譯）
+2026-12-13。來源：原生碼反組譯（data/code/*.asm）＋專案內 extracted/ 的藍圖 bytecode 離線解碼（data/code/bp_disk/*.txt，
+腳本大小與對決中量到的記憶體大小完全相同：PlayDrinkToBoard 6412、DrawCard 4615、SuggestChangeRules 5925）。只列已確認的事實。
+工具：scripts/kismet.py（記憶體中的藍圖解碼）、uasset_bp.py（extracted 套件的藍圖解碼，不需要對決）、uasset_data.py（無版本屬性資料資產）、
+re_levels.py → data/levels.json、re_trick_table.py → data/trick_tables.txt、re_live.py（即時讀酒池）、re_dis.py、re_info.py。
+
+發牌（每回合三杯）
+- 沒有「整副牌組」：每回合 GA_MainGameState_PlayDrinkToBoard 呼叫 SetupDrinkDeck（+0x4df7780），先清空 DrinkDeck 再重新產生三瓶。
+  ShuffleDrinkDeck 是空函式（只有 ret）。InitDrinkDeck／DrinkDeckTemplates／PlayPlayerDrinkToBoard 在這個流程裡沒有被用到。
+- 記憶體裡 DrinkDeck 會多出幾筆：乾杯後 Cheer::Back to Deck 把雙方喝掉的酒用 AddDrinkToDeckRandom 插回去，下一回合 SetupDrinkDeck 又清空，不影響發牌。
+- 組合：從 DrinkDeckPatterns 依權重抽一筆（RandRange(1,100)）→ 烈:淡 = 1:2 45%、2:1 45%、0:3 5%、3:0 5%。
+- 酒池：開局 GA_MainGameState_Start::Init Drink Deck 用 GetUnlockedDrinks 建 DrinkDeckOptionMap，以 Alcohol ≥ 4 分成烈／淡兩組。
+- 每一格各自獨立抽（可重複）：該組的基本酒 B、特殊酒 S（同 ID 只算一種）。
+  基本酒比重 = max(100 − SpecialDrinkRatePerKind(10) × 特殊酒種數, BaseDrinkMinRate(60))；每種特殊酒比重 = 50（淡 WeakSpecialDrinkWeight／烈 StrongSpecialDrinkWeight）
+  × DrinkDrawModifier.SpecialDrinkRateMultiplier × 靈魂的 SpecialDrinkRateMultipliers[酒ID] × 難度的 SpecialDrinkRateMultiplier。
+  抽到基本酒的機率 = 基本比重 ÷（基本比重 + 特殊比重總和），基本酒之間均分；否則依比重抽特殊酒。
+  目前存檔（已解鎖 10、20、50、60、70、80、90、100、110，倍率全為 1）：淡格 10=31.8%、50/60/70 各 22.7%；烈格 20=23.1%、80/90/100/110 各 19.2%。
+- 抽出後依序套用 DrinkTransformRules（先 DrinkDrawModifier 的附加規則，再 DA_MainGameRule 的）：來源符合、目標沒被禁、
+  目標「可用」（在酒池裡，或在 TemporarilyDrawableDrinks 裡）時，擲 0～99 < Rate 就換成目標，第一條成功就停。
+  所以水(30)／生命之水(40) 只在把戲把它們設成暫時可抽時出現：地獄香艾酒(10) → 水 30%，否則 → 生命之水 100%（兩者都可用時＝水 30%／生命之水 70%）。
+- DrinkDrawModifier.AllowedAlcohols 非空時（例如殊死戰），不分烈淡，酒池改成「濃度在清單內」的所有酒。
+- 亞斯塔祿(120)：濃度 = 法姆目前醉意 × 2^祝福次數，夾在 −99～99。祝福（BlessDrinkByDrinkID）每次把該酒濃度 ×2。
+- 產生後 DrinkDeck 依濃度由高到低、同濃度依 DrinkID 由小到大排序（只影響預覽板顯示順序）。
+- **玩家可以重抽**：三瓶先顯示在預覽板（Drink Board），左鍵 Reroll＝付 RerollCost 再呼叫一次 SetupDrinkDeck，右鍵 Accept＝CalcDrinkDeckBonus 加硬幣後把三瓶放上桌。
+  程式本身每次 SetupDrinkDeck 都是 45/45/5/5，程式裡找不到其他會改變烈淡比例的地方（沒有把戲生效時）。
+  記錄裡「兩杯烈酒 57%／一杯 29%」唯一對得上的機制是玩家重抽後才接受（記錄只看得到接受後的三杯）；這一點是推論，尚未用記錄驗證。
+  重抽費用（GetRerollCost，+0x4df0d20）= max(本回合已重抽次數 − 靈魂 FreeChangeCountBonus, 0) × 該回合的 RerollCostBase × 倍率；RerollCount 的初始值未查。
+
+抽牌（GA_MainGameState_DrawCard）
+- 玩家這回合喝的每一杯（DrinkerStatus.GetLastDrink().Drinks，雙手＝兩杯，沒喝＝零杯）：
+  (1) 抽一張基本卡：GetAdditionalSkillRandom（+0x4dc3790），比重 = 該酒 AdditionalSkills 的 Weight × HandCountDrawDecay^(手上同 ID 張數)。
+      所有酒都是 檢查 70、雙手 20×0.7^n、醒酒 10×0.7^n（檢查的衰減是 1.0，不衰減）。
+  (2) 該酒有 AdditionalSpecialSkill 就必定再拿那一張（50→天堂地獄、60→錯亂之鐘、70→嘔吐之吻、80→突破、90→惡魔的祝福、100→重置槍擊、110→禁藥）。
+- 再加上 DrinkerStatus.DrawCardEffects 裡每個效果指定的卡（突破／嘔吐之吻／重置槍擊的「抽檢查」等），然後清空 DrawCardEffects。
+- ApplyReplaceHandOnDraw 回傳 true（有排隊的換手牌）時，跳過 (1)(2)，只拿效果指定的卡。
+- 跟酒的 TP、濃度、杯數以外的東西無關；卡片上的 RandomDrawRate 在這個流程沒有被讀取。
+- 卡先用 AddCurrentSkillItemAllowOverLimit 加進手牌，超過 GetHandLimit（BaseHandLimit + 靈魂 HandLimitBonus，目前 4+0）才進棄牌模式。
+- 開局手牌（ResetCurrentSkillItemsToInitial，+0x4e10010）：min(5, InitialActiveTrickCount + Bonus) 張，同樣用 70/20/10 與衰減抽。
+
+法姆把戲
+- 進度：OnBartenderDrinkedForFamRuleGauge，法姆每喝一杯 +1（有倍率時 × 倍率），滿 FamRuleGaugeMax(3) 的溢出量保留到下一輪。
+- GA_MainGameState_SuggestChangeRules：IsFamRuleGaugeFull（或 ForceSuggest）才提案 → SelectRandomFamSkillItem（+0x4df6c70／+0x4df6320）。
+  接受 → ApplyFamSkill、ResetFamRuleGauge。付錢交換 → PayFamRuleChangeCost 重抽一次（目前是一對時，重抽強制還是一對）。
+- 候選＝關卡表 FamSkillItems 中 Weight > 0、bIsEnabled、符合出現條件的項目；比重 = Weight × 縮放 × 難度的 FamSkillWeightMultipliers（目前為空＝1）。
+  縮放 WeightScaling：0＝1；1＝法姆醉意比例；2＝法姆醉意 ≥ 上限一半時 ×2（只有終杯宣告 14 用到）。
+  出現條件：RequiredUnlockedSpecialDrinkCount（已解鎖的特殊酒種數）、RequiredUnlockedDrinks、RequiredFamAlcoholPercent（醉意×100 ≥ 百分比×上限）。
+  資料：混沌把戲(7) 需 2 種特殊酒；亞斯塔祿(6) 需解鎖酒 120 且法姆 ≥ 50%；煉獄七杯(5)、10、盲洗牌(16) 的 bIsEnabled 是 false。
+- 一對：關卡表有 FamSkillCombos 時，機率 = FamSkillComboBaseChance × (法姆醉意 ÷ 上限)；成立就從組合表依比重抽
+  （固定組合，或 bRandomPair＝從單張候選獨立抽兩張、最多試 32 次到兩張相容為止；隨機一對的交換費 = 兩張費用和 × RandomFamSkillPairCostPercent(70)%）。
+- 各關卡表（data/levels.json；完整機率表在 data/trick_tables.txt）：FamSkillComboBaseChance 第 1～5 關 = 0、0.4、0.7、1.0、0。
+  第 1 關：1(2.0) 3(0.5) 4(2.0) 5(1.0) 7(1.0)；第 2 關：1(1) 3(0.5) 8(1.5) 19(1.5) 9(1.5) 5 7；
+  第 3 關：2 8 9 11(1.5) 12(1.5) 19(1.5) 13(1.5) 6(2.0) 14(縮放2) 5 7；第 4、5 關：2 8 9 11 12 19(1.5) 13(1.5) 14(縮放2) 15(1.5) 16(1.5) 6(2.0) 17(1.5) 5 7。
+- 用哪一張表：GetFamTableGameLevel（+0x4e0ae40）。一般關卡＝目前關卡；最後一關（挑戰，99 回合）＝該回合 Rounds[勝場+1].FamTableLevel
+  （第 1～26 回合 1、27～53 回合 2、54 回合起 3），「Level4 戰」（IsChallengeLevel4Battle）時用第 4 關的表。
+- 法姆醉意上限 = floor(Rounds[勝場+1].FamAlcoholMax × 難度 FamAlcoholMaxMultiplier)；最後一關一律套 HardModifiers（×1.5）。
+- 補充（主對話，2026-12-13）：上面「發牌／抽牌／把戲機率」一節中，把戲用哪張關卡表（挑戰模式第 47 回合對應表 2，但實際出現的把戲只符合表 3／4）仍未解；
+  進度累積規則與 GetFamTableGameLevel 是「讀到程式但呼叫端未驗證」。「2 杯烈酒偏多是因為玩家會重抽」是推論。
+- 「喝特殊酒得特殊牌」用記錄驗證：66 次中 62 次相符（50→天堂地獄、60→鐘、70→嘔吐之吻、80→突破、90→祝福、100→重置槍擊、110→禁藥）。
+  overlay 的杯子下方新增「得 XX」。手牌上限 4（BaseHandLimit）。每喝一杯抽一張基本牌（檢查 70／雙手 20／醒酒 10，雙手與醒酒每多持有一張權重 ×0.7）。
+- 使用者確認（2026-12-13）：會刻意重抽到 [1,5,5] 這類組合，所以記錄裡「2 杯烈酒」偏多是重抽造成的，不是遊戲機率偏離 45/45。
+  記錄的是接受後的發牌，不能用來驗證原始發牌機率；模擬要另外加入重抽策略。
+- 使用者確認：每回合第一次重抽通常免費，之後至少 60 硬幣起跳（與讀到的「挑戰第 11 回合起 RerollCostBase=60、免費次數 1」相符）。
+
+## 用真實發牌／抽牌規則的模擬（scripts/strategy2.py，2026-12-13）
+每種打法 800 場，你上限 44、法姆 160，目前卡片等級；把戲仍是自訂模型、不含硬幣與付費重抽、起手 2 張基本牌。
+- 有牌就用＋免費重抽一次 100%（36.2 回合）；有牌就用、不重抽 94%；留牌＋重抽 68%；留牌、不重抽 20%；留牌＋為祝福／嘔吐之吻喝濃的 56%（29.1 回合）。
+- 結論反轉：strategy.py 的「留牌勝率高」是「固定起手、每回合只補一張基本牌」假設造成的。實際上約七成的酒會給特殊牌，手牌上限 4，留牌等於浪費牌位。
+- overlay 的「留牌：」一行依據已不成立，下次打包時移除。勝率絕對值偏樂觀（把戲模型簡化），只看相對差距。
+- 4 次喝特殊酒沒拿到對應牌：使用者推測是手牌被重置槍擊（隨機換手牌）或法姆把戲整批換掉（未用記錄驗證）。
+- overlay：移除「留牌：」，新增「同濃度的杯子喝哪杯可得較好的牌」提示（順序暫定 祝福>天堂地獄>鐘>突破>嘔吐之吻>禁藥>重置槍擊）。已安裝 GitHub CLI（winget，C:\Program Files\GitHub CLI）。
+- 把戲表查證（2026-12-13，未進對決）：GetFamTableGameLevel 實作 +0x4e0ae40。進度 +0x1dc＝已判定的回合（勝場+1），+0x1e0＝「升級戰」旗標，
+  由 +0x4e06aa0 設定：該回合 InternalLevel ≥2 且 > +0x1d8（已到過的最高 InternalLevel）時為 1 → 用第 4 張表。即每個新 InternalLevel 的第一回合（9、18、27、36、45、54…）。
+  現值：勝場 47、+0x1d8=6、+0x1dc=48、旗標 0 → 第 48 回合照資料應用表 2。但記錄中第 47 回合出現的把戲（11、12、13、14）只在表 3／4。
+  矛盾未解；可能是記憶體中的關卡資料與 extracted 的檔案不同（遊戲更新過？）。需在對決中讀 DA_GameLevel_05 的 Rounds 與 FamSkillItems 實際內容。
+- 對決中再查（第 48 回合，旗標 0）：Select helper 確實是 GameLevelDatas[GetFamTableGameLevel()-1]，順序 01～05 無誤，沒有差一的問題。
+  但關卡資產在我的物件列舉中找不到（列舉不完整：索引 5 萬多、計數只有 3.9 萬），無法直接讀記憶體中的表。改用實測：本場若出現表 2 以外的把戲（表 2＝1、3、8、19、9、7），則靜態讀法有誤。

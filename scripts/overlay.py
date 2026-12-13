@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 from duellog import DuelLog
-from advisor import FAM_RULES, CARD_NAMES, describe, margin_text, passive_delta, suggest, usable, with_levels
+from advisor import DRINK_CARD, FAM_RULES, CARD_NAMES, describe, margin_text, passive_delta, suggest, usable, with_levels
 from audio import BackgroundMuter
 from board import Board
 
@@ -224,6 +224,8 @@ class Overlay:
                     flags.append("已選")
                 if g["alcohol"] != g["default"]:
                     flags.append(f"原 {g['default']}")
+                if g.get("id") in DRINK_CARD:   # the card you get for drinking this glass
+                    flags.append("得 " + CARD_NAMES.get(DRINK_CARD[g["id"]], "?"))
                 tag.config(text=" · ".join(flags))
             else:
                 name.config(text="—")
@@ -307,7 +309,7 @@ class Overlay:
             self.advice.config(text=bell)
             return
         opened = any(g.get("opened") for g in glasses)
-        key = (tuple(values), opened, tuple((c["id"], c["rank"]) for c in hand), rules,
+        key = (tuple(values), tuple(g.get("id") for g in glasses), opened, tuple((c["id"], c["rank"]) for c in hand), rules,
                pl["current"], pl["max"], fam["current"], fam["max"])
         if key != self._advice_key:  # only recompute when something changed
             self._advice_key = key
@@ -315,6 +317,18 @@ class Overlay:
                 plans = suggest(values, hand, pl, fam, top=2, rules=rules, opened=opened, bases=[g.get("base", g["alcohol"]) for g in glasses])
                 lines = [("建議：" if i == 0 else "穩健：" if p.get("kind") == "steady" else "次選：") + describe(p)
                          for i, p in enumerate(plans)]
+                # glasses of equal strength are the same to drink, except for the card they give
+                # (one special card per special drink): point out the one with the better card
+                ORDER = [4, 8, 5, 6, 9, 7, 10]                  # provisional preference, best first
+                groups = {}
+                for n, g in enumerate(glasses):
+                    if not g.get("selected"):
+                        groups.setdefault((g["alcohol"], g.get("base", g["alcohol"])), []).append((n, DRINK_CARD.get(g.get("id"))))
+                for (alc, _), mem in groups.items():
+                    if len(mem) > 1 and len({c for _, c in mem}) > 1:
+                        best = min(mem, key=lambda m: ORDER.index(m[1]) if m[1] in ORDER else 99)
+                        lines.append("同濃度（%+d）的杯%s：喝杯%d 可得「%s」" % (
+                            alc, "、".join(str(n + 1) for n, _ in mem), best[0] + 1, CARD_NAMES.get(best[1], "?")))
                 d = passive_delta(hand)
                 note = (f"（手牌的被動卡：你每喝一杯 {d:+d}）\n" if d else "") + ("（已套用提案中的把戲：" + "、".join(FAM_RULES.get(r, (str(r),))[0] for r in self.pending_rules) + "）\n" if getattr(self, "pending_rules", ()) else "") + "（假設法姆隨機選杯）"
                 self.advice.config(text="\n".join(lines + [note]))
