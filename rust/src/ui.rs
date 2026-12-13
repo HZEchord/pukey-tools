@@ -268,7 +268,7 @@ pub fn run(app: App, x: i32, y: i32) {
         let hinst = GetModuleHandleW(null());
         let class = w("PukeyOverlayWindow");
         let wc = WNDCLASSW { style: 0, lpfnWndProc: Some(wndproc), cbClsExtra: 0, cbWndExtra: 0, hInstance: hinst,
-                             hIcon: LoadIconW(null_mut(), IDI_APPLICATION), hCursor: LoadCursorW(null_mut(), IDC_ARROW),
+                             hIcon: { let h = LoadIconW(hinst, 1 as *const u16); if h.is_null() { LoadIconW(null_mut(), IDI_APPLICATION) } else { h } }, hCursor: LoadCursorW(null_mut(), IDC_ARROW),
                              hbrBackground: null_mut(), lpszMenuName: null(), lpszClassName: class.as_ptr() };
         RegisterClassW(&wc);
         let hwnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_LAYERED, class.as_ptr(), w("Pukey 牌底").as_ptr(),

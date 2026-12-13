@@ -397,3 +397,4 @@ re_levels.py → data/levels.json、re_trick_table.py → data/trick_tables.txt�
   每次快照約 50 微秒、物件重掃 0.04 秒、exe 365 KB、記憶體 18 MB；狀態行與 Python 逐字相同；背景靜音實測音量降為 0；對局記錄沿用 format 2。
   未驗證：遊戲關閉再開的自動重連、鐘的提示、提案中把戲、其他電腦／其他 DPI。
 - 專案整理：舊 Python 小視窗移到 legacy/；根目錄 PukeyOverlay.exe 是現役入口（build.ps1 重新建置並更新分享包）；分析腳本留在 scripts/。
+- 圖示：scripts/make_icon.py 把本機遊戲 exe 的圖示加上板手徽章，build.rs 內嵌進 exe（素材與產生的 ico 不進版控）。exe 498 KB。
