@@ -8,7 +8,7 @@ A = Path(__file__).resolve().parent.parent / "rust" / "assets"
 base = Image.open(A / "game_icon.png").convert("RGBA").resize((256, 256), Image.LANCZOS)
 S = 4; N = 256 * S
 ov = Image.new("RGBA", (N, N), (0, 0, 0, 0)); d = ImageDraw.Draw(ov)
-cx, cy, r = int(N * 0.74), int(N * 0.74), int(N * 0.245)        # badge, bottom-right
+cx, cy, r = int(N * 0.815), int(N * 0.815), int(N * 0.175)        # badge, bottom-right
 d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(27, 20, 24, 255), outline=(123, 216, 143, 255), width=int(N * 0.022))
 w = Image.new("RGBA", (N, N), (0, 0, 0, 0)); wd = ImageDraw.Draw(w)   # wrench, upright, then rotated
 col = (242, 230, 234, 255); m = N // 2
