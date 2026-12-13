@@ -1,0 +1,21 @@
+# game-derived content (copyrighted) and anything read out of the game
+extracted/
+data/
+list.txt
+list.err
+# personal save backups
+save_backups/
+# build output and downloaded tools
+build/
+dist/
+tools/
+__pycache__/
+*.pyc
+# packaged copies for friends (rebuild from dist)
+share/*.zip
+share/PukeyOverlay/*.exe
+# statistics: received logs and generated report stay local
+stats/inbox/*
+!stats/inbox/說明.txt
+stats/report.txt
+.claude/
